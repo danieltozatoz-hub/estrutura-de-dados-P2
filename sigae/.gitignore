@@ -1,0 +1,13 @@
+# Byte-compiled / cache do Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Ambientes virtuais
+.venv/
+venv/
+env/
+
+# Ficheiros temporários / sistema
+.DS_Store
+Thumbs.db

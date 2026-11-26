@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIGAE WEB</title>
+<style>
+:root{--bg:#f4f1ee;--card:#fff;--tx:#2b2220;--mut:#7a6e69;--pri:#6b2420;--bd:#ddd5cf;--ok:#2e7d4f;--er:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1716;--card:#2a2321;--tx:#f1e9e5;--mut:#a89c97;--pri:#d98a82;--bd:#4a3f3c;--ok:#5fc48a;--er:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:#3c1412;color:#f1e3c4;padding:12px 20px}
+header h1{margin:0;font-size:18px}header small{opacity:.8}
+nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px 20px;background:var(--card);border-bottom:1px solid var(--bd)}
+nav button{background:none;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;color:var(--tx);font-size:14px}
+nav button.on{background:var(--pri);color:#fff}
+main{padding:16px 20px;max-width:1100px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:14px}
+.card h2{margin:0 0 10px;font-size:15px;color:var(--pri)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.num{font-size:28px;font-weight:700}.mut{color:var(--mut);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--bd)}th{color:var(--mut)}
+.wrap{overflow-x:auto}
+input,select,button.a{padding:7px 9px;border:1px solid var(--bd);border-radius:6px;background:var(--card);color:var(--tx);font-size:13px}
+button.a{cursor:pointer;background:var(--pri);color:#fff;border-color:var(--pri)}
+button.s{background:none;color:var(--pri)}
+form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}form label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:3px}
+.tag{padding:2px 8px;border-radius:10px;font-size:12px;background:var(--bd)}
+.r1{background:#b3261e;color:#fff}.r2{background:#e8710a;color:#fff}.r3{background:#e0b400;color:#222}.r4{background:#2e7d4f;color:#fff}.r5{background:#1a73c8;color:#fff}
+#msg{position:fixed;right:16px;bottom:16px;max-width:360px;padding:10px 14px;border-radius:8px;color:#fff;display:none;z-index:9}
+pre{margin:0;font-size:12px;line-height:1.5;overflow-x:auto}
+</style>
+</head>
+<body>
+<header><h1>SIGAE WEB <small>· Sistema Inteligente de Gerenciamento de Atendimentos de Emergência — simulador acadêmico, dados fictícios</small></h1></header>
+<nav id="nav"></nav>
+<main id="main"></main>
+<div id="msg"></div>
+<script>
+const ABAS=["Painel","Pacientes","Triagem/Fila","Médicos","Atendimentos","Histórico","Estruturas"];
+let aba=0,E=null,S=null;
+const $=s=>document.querySelector(s);
+const esc=t=>String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const tagR=p=>`<span class="tag r${p.prioridade}">${p.prioridade} · ${esc(p.risco)}</span>`;
+
+function aviso(t,ok){const m=$("#msg");m.textContent=t;m.style.background=ok?"var(--ok)":"var(--er)";m.style.display="block";clearTimeout(aviso.t);aviso.t=setTimeout(()=>m.style.display="none",4000)}
+async function api(url,corpo){
+  const r=await fetch(url,corpo===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corpo)});
+  const j=await r.json();
+  if(corpo!==undefined)aviso(j.erro||j.mensagem,r.ok);
+  return j;
+}
+async function acao(url,corpo){await api(url,corpo||{});await carregar()}
+async function carregar(){E=await api("/api/estado");if(aba==6)S=await api("/api/estruturas");desenhar()}
+
+function montaNav(){$("#nav").innerHTML=ABAS.map((a,i)=>`<button class="${i==aba?"on":""}" onclick="aba=${i};carregar();montaNav()">${a}</button>`).join("")}
+
+function tabelaPac(lista,acoes){
+  if(!lista.length)return '<p class="mut">Nenhum registro.</p>';
+  return `<div class="wrap"><table><tr><th>ID</th><th>Nome</th><th>Chegada</th><th>Risco</th><th>Situação</th><th>Médico</th><th></th></tr>`+
+  lista.map(p=>`<tr><td>#${p.id}</td><td>${esc(p.nome)}</td><td>${p.chegada}</td><td>${tagR(p)}</td><td>${p.situacao}</td><td>${esc(p.medico||"—")}</td><td>${acoes?acoes(p):""}</td></tr>`).join("")+"</table></div>";
+}
+function btnCancelar(p){return(p.situacao=="Aguardando"||p.situacao=="Em atendimento")?`<button class="a s" onclick="acao('/api/pacientes/${p.id}/cancelar')">Cancelar</button>`:""}
+
+function desenhar(){
+  if(!E)return;const m=$("#main");let h="";
+  if(aba==0){
+    const ind=E.indicadores.por_estado;
+    h=`<div class="grid">`+ind.map(i=>`<div class="card"><div class="mut">${i.estado}</div><div class="num">${i.total}</div></div>`).join("")+
+    `<div class="card"><div class="mut">Médicos disponíveis</div><div class="num">${E.medicos_disponiveis}</div></div></div>
+    <div class="card"><h2>Próxima chamada</h2><p>Paciente: <b>${E.proximo_paciente?`#${E.proximo_paciente.id} ${esc(E.proximo_paciente.nome)} (risco ${E.proximo_paciente.prioridade})`:"—"}</b><br>
+    Médico: <b>${E.proximo_medico?`${esc(E.proximo_medico.nome)} (${E.proximo_medico.concluidos} concluídos)`:"nenhum disponível"}</b></p>
+    <button class="a" onclick="acao('/api/chamar')">Chamar próximo</button></div>
+    <div class="card"><h2>Ferramentas</h2><button class="a" onclick="acao('/api/demo')">Carregar demonstração</button>
+    <button class="a" onclick="if(confirm('Apagar todos os dados?'))acao('/api/reiniciar')">Reiniciar sistema</button>
+    <button class="a" onclick="verificar()">Verificar consistência</button><p id="ver" class="mut"></p></div>`;
+  }
+  if(aba==1){
+    h=`<div class="card"><h2>Cadastrar paciente</h2><form onsubmit="event.preventDefault();cadPac(this)">
+    <label>Nome<input name="nome" required></label>
+    <label>Classificação de risco<select name="prioridade"><option value="1">1 — Emergência</option><option value="2">2 — Muito urgente</option><option value="3" selected>3 — Urgente</option><option value="4">4 — Pouco urgente</option><option value="5">5 — Não urgente</option></select></label>
+    <label>Chegada (opcional, p/ testes)<input type="datetime-local" step="1" name="chegada"></label>
+    <button class="a">Cadastrar</button></form></div>
+    <div class="card"><h2>Pacientes</h2>${tabelaPac(E.pacientes,btnCancelar)}</div>`;
+  }
+  if(aba==2){
+    h=`<div class="card"><h2>Fila de espera (ordem de chamada)</h2><p class="mut">Prioridade clínica primeiro; empate: chegou antes; depois menor ID.</p>
+    <button class="a" onclick="acao('/api/chamar')">Chamar próximo</button>
+    ${tabelaPac(E.fila,p=>`<select onchange="acao('/api/pacientes/${p.id}/prioridade',{prioridade:this.value})">${[1,2,3,4,5].map(n=>`<option value="${n}" ${n==p.prioridade?"selected":""}>Risco ${n}</option>`).join("")}</select> ${btnCancelar(p)}`)}</div>`;
+  }
+  if(aba==3){
+    h=`<div class="card"><h2>Cadastrar médico clínico</h2><form onsubmit="event.preventDefault();cadMed(this)">
+    <label>Nome<input name="nome" required></label><label>Registro (fictício)<input name="registro" required></label><button class="a">Cadastrar</button></form></div>
+    <div class="card"><h2>Médicos</h2>`+(E.medicos.length?`<div class="wrap"><table><tr><th>ID</th><th>Nome</th><th>Registro</th><th>Situação</th><th>Concluídos</th><th>Paciente atual</th></tr>`+
+    E.medicos.map(x=>`<tr><td>#${x.id}</td><td>${esc(x.nome)}</td><td>${esc(x.registro)}</td><td>${x.situacao}</td><td><b>${x.concluidos}</b></td><td>${esc(x.paciente||"—")}</td></tr>`).join("")+"</table></div>":'<p class="mut">Nenhum médico.</p>')+"</div>";
+  }
+  if(aba==4){
+    const em=E.pacientes.filter(p=>p.situacao=="Em atendimento");
+    h=`<div class="card"><h2>Atendimentos em andamento</h2>`+(em.length?`<div class="wrap"><table><tr><th>Paciente</th><th>Risco</th><th>Médico</th><th>Início</th><th>Status</th><th></th></tr>`+
+    em.map(p=>`<tr><td>#${p.id} ${esc(p.nome)}</td><td>${tagR(p)}</td><td>${esc(p.medico)}</td><td>${p.inicio}</td><td>${p.situacao}</td>
+    <td><button class="a" onclick="acao('/api/pacientes/${p.id}/concluir')">Concluir</button>
+    <button class="a s" onclick="acao('/api/pacientes/${p.id}/cancelar',{devolver_fila:true})">Devolver à fila</button>
+    <button class="a s" onclick="acao('/api/pacientes/${p.id}/cancelar')">Cancelar</button></td></tr>`).join("")+"</table></div>":'<p class="mut">Nenhum atendimento em andamento.</p>')+"</div>";
+  }
+  if(aba==5){
+    h=`<div class="grid"><div class="card"><h2>Pacientes por estado</h2>${E.indicadores.por_estado.map(i=>`<div>${i.estado}: <b>${i.total}</b></div>`).join("")}</div>
+    <div class="card"><h2>Atendimentos concluídos por médico</h2>${E.indicadores.por_medico.map(i=>`<div>${esc(i.nome)}: <b>${i.concluidos}</b></div>`).join("")||'<span class="mut">—</span>'}</div></div>
+    <div class="card"><h2>Pacientes concluídos e cancelados</h2>${tabelaPac(E.pacientes.filter(p=>p.situacao=="Concluído"||p.situacao=="Cancelado"))}</div>
+    <div class="card"><h2>Chegadas em ordem cronológica (Rubro-Negra, percurso em ordem)</h2>${tabelaPac(E.chegadas)}</div>`;
+  }
+  if(aba==6&&S){
+    const fmtFila=(S.fila||[]).map(p=>`#${p.id} ${p.nome} (R${p.prioridade} · ${p.chegada})`);
+    const fmtMed=(S.medicos||[]).map(x=>`#${x.id} ${x.nome} (conc.=${x.concluidos} · ${x.situacao})`);
+    const fmtCheg=(S.chegadas||[]).map(p=>`${p.chegada} · #${p.id} ${p.nome} (${p.situacao})`);
+    const fmtHash=(itens)=>(itens||[]).length?(itens||[]).map(([k,v])=>`#${k}: ${esc(v&&v.nome?v.nome:v)}`).join(" | "):"(vazia)";
+    h=`<div class="card"><h2>Rubro-Negra — chegadas em ordem cronológica</h2><pre>${esc(fmtCheg.join("\n")||"(vazia)")}</pre></div>
+    <div class="card"><h2>Heap de pacientes (ordem de prioridade)</h2><pre>${esc(fmtFila.join("\n")||"(vazia)")}</pre></div>
+    <div class="card"><h2>Heap de médicos disponíveis (ordem de prioridade)</h2><pre>${esc(fmtMed.join("\n")||"(vazia)")}</pre></div>
+    <div class="card"><h2>Tabelas hash</h2><p class="mut">Pacientes: ${esc(fmtHash(S.hash_pacientes))}<br>Médicos: ${esc(fmtHash(S.hash_medicos))}</p>
+    <pre>${esc(JSON.stringify({colisoes_pacientes:S.colisoes_pacientes,colisoes_medicos:S.colisoes_medicos},null,2))}</pre></div>`;
+  }
+  m.innerHTML=h;
+}
+async function cadPac(f){const d=Object.fromEntries(new FormData(f));await acao("/api/pacientes",d);f.reset()}
+async function cadMed(f){const d=Object.fromEntries(new FormData(f));await acao("/api/medicos",d);f.reset()}
+async function verificar(){const j=await api("/api/verificar");$("#ver").textContent=j.ok?"✔ Estruturas consistentes (RN, heaps, hash e estados).":"✘ "+(j.erros||[]).join("; ")}
+montaNav();carregar();
+</script>
+</body>
+</html>
