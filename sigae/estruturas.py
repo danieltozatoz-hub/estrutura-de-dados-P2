@@ -3,7 +3,6 @@ RED, BLACK = 0, 1
 
 # ============================================================ TABELA HASH
 def funcao_hash(chave, tamanho):
-    # Converte a chave em um número inteiro baseado na soma dos códigos de caractere
     return sum(ord(char) for char in str(chave)) % tamanho
 
 
@@ -192,11 +191,18 @@ class FilaDePrioridadesMin:
         return True
 
     def listar_ordem_prioridade(self):
-        copia = FilaDePrioridadesMin(self.chave)
-        copia.v = list(self.v)
+        class _Ref:
+            def __init__(self, obj):
+                self.obj = obj
+                self.pos = -1
+
+        copia = FilaDePrioridadesMin(lambda r: self.chave(r.obj))
+        copia.v = [_Ref(x) for x in self.v]
+        for i in range(len(copia.v)):
+            copia.v[i].pos = i
         saida = []
         while copia.v:
-            saida.append(copia.remover_topo())
+            saida.append(copia.remover_topo().obj)
         return saida
 
     def validar(self):
@@ -220,13 +226,39 @@ class No:
 
 
 class ArvoreRubroNegra:
-    def __init__(self):
+    def __init__(self, rotulo=None):
         self.NIL = No(None)
         self.NIL.cor = BLACK      # folha NIL é NEGRA
         self.raiz = self.NIL
         self.tamanho = 0
         self.rotacoes = 0
         self.recoloracoes = 0
+        self.rotulo = rotulo
+        self.passos = []          # cada passo: op, texto, destaque, arvore (foto da árvore)
+        self._op = 0              # número da operação (inserção/remoção) em andamento
+
+    def _nome(self, no):
+        if no is self.NIL:
+            return "NIL"
+        return self.rotulo(no)[0] if self.rotulo else str(no.chave)
+
+    def exportar(self, rotulo):
+        def rec(n):
+            if n is self.NIL:
+                return None
+            r = rotulo(n)
+            return {"rotulo": r[0], "detalhe": r[1], "cor": "R" if n.cor == RED else "N",
+                    "esq": rec(n.esq), "dir": rec(n.dir)}
+        return rec(self.raiz)
+
+    def _passo(self, texto, destaque=None):
+        if self.rotulo is None:
+            return
+        d = None
+        if destaque is not None and destaque is not self.NIL:
+            d = self.rotulo(destaque)[0]
+        self.passos.append({"op": self._op, "texto": texto, "destaque": d,
+                            "arvore": self.exportar(self.rotulo)})
 
     def _rot_esq(self, x):
         y = x.dir
@@ -288,43 +320,65 @@ class ArvoreRubroNegra:
         else:
             pai.dir = novo
         self.tamanho += 1
+        self._op += 1
+        self._passo("Inserir %s: desce como numa ABB e entra como folha RUBRA" % self._nome(novo), novo)
         self._corrigir_insercao(novo)
         return True
 
     def _corrigir_insercao(self, z):
+        corrigiu = False
         while z.pai and z.pai.cor == RED:
+            corrigiu = True
             avo = z.pai.pai
             if z.pai is avo.esq:
                 tio = avo.dir
                 if tio.cor == RED:                      # CASO 1: pai e tio rubros -> recoloração
+                    nomes = (self._nome(z.pai), self._nome(tio), self._nome(avo))
                     z.pai.cor = BLACK
                     tio.cor = BLACK
                     avo.cor = RED
                     self.recoloracoes += 1
+                    self._passo("Caso 1 — pai %s e tio %s rubros: ficam NEGROS e o avô %s fica RUBRO "
+                                "(só recoloração); a verificação sobe para o avô" % nomes, avo)
                     z = avo
                 else:                                   # CASOS 2 e 3: tio negro -> rotação
                     if z is z.pai.dir:
                         z = z.pai
                         self._rot_esq(z)
+                        self._passo("Caso 2 — zigue-zague: rotação à ESQUERDA no pai alinha os nós em linha reta", z)
+                    nomes = (self._nome(z.pai), self._nome(avo))
                     z.pai.cor = BLACK
                     avo.cor = RED
                     self._rot_dir(avo)
+                    self._passo("Caso 3 — linha reta: pai %s vira NEGRO, avô %s vira RUBRO e "
+                                "rotação à DIREITA no avô" % nomes, z)
             else:                                       # espelhado (pai à direita do avô)
                 tio = avo.esq
                 if tio.cor == RED:
+                    nomes = (self._nome(z.pai), self._nome(tio), self._nome(avo))
                     z.pai.cor = BLACK
                     tio.cor = BLACK
                     avo.cor = RED
                     self.recoloracoes += 1
+                    self._passo("Caso 1 — pai %s e tio %s rubros: ficam NEGROS e o avô %s fica RUBRO "
+                                "(só recoloração); a verificação sobe para o avô" % nomes, avo)
                     z = avo
                 else:
                     if z is z.pai.esq:
                         z = z.pai
                         self._rot_dir(z)
+                        self._passo("Caso 2 — zigue-zague: rotação à DIREITA no pai alinha os nós em linha reta", z)
+                    nomes = (self._nome(z.pai), self._nome(avo))
                     z.pai.cor = BLACK
                     avo.cor = RED
                     self._rot_esq(avo)
-        self.raiz.cor = BLACK                           # regra 2: raiz sempre negra
+                    self._passo("Caso 3 — linha reta: pai %s vira NEGRO, avô %s vira RUBRO e "
+                                "rotação à ESQUERDA no avô" % nomes, z)
+        if not corrigiu and z.pai:
+            self._passo("Pai NEGRO: nenhuma regra violada, a inserção termina", z)
+        if self.raiz.cor == RED:                        # regra 2: raiz sempre negra
+            self.raiz.cor = BLACK
+            self._passo("Regra 2: a raiz é repintada de NEGRO", self.raiz)
 
     def _transplantar(self, u, v):
         if u.pai is None:
@@ -344,6 +398,9 @@ class ArvoreRubroNegra:
         z = self._buscar_no(self.raiz, chave)
         if z is self.NIL:
             return False
+        self._op += 1
+        nome_z = self._nome(z)
+        self._passo("Remover %s da árvore" % nome_z, z)
         y = z
         cor_original = y.cor
         if z.esq is self.NIL:
@@ -366,57 +423,73 @@ class ArvoreRubroNegra:
             y.esq = z.esq
             y.esq.pai = y
             y.cor = z.cor
-        if cor_original == BLACK:
-            self._corrigir_remocao(x)
         self.tamanho -= 1
+        if cor_original == BLACK:
+            self._passo("%s removido: saiu um nó NEGRO, falta um negro nesse caminho (duplo-negro) — corrigir" % nome_z, x)
+            self._corrigir_remocao(x)
+            self._passo("Propriedades restauradas (altura-negra igual em todos os caminhos)", self.raiz)
+        else:
+            self._passo("%s removido: o nó tirado era RUBRO, nenhuma regra violada" % nome_z, x)
         self.NIL.pai = None
         return True
 
     def _corrigir_remocao(self, x):
         while x is not self.raiz and x.cor == BLACK:
             if x is x.pai.esq:
-                w = x.pai.dir
-                if w.cor == RED:
+                w = x.pai.dir                           # w = irmão de x
+                if w.cor == RED:                        # caso 1: irmão rubro
+                    self._passo("Caso 1 — irmão %s rubro: vira NEGRO, pai vira RUBRO e rotação à ESQUERDA no pai" % self._nome(w), w)
                     w.cor = BLACK
                     x.pai.cor = RED
                     self._rot_esq(x.pai)
                     w = x.pai.dir
-                if w.esq.cor == BLACK and w.dir.cor == BLACK:
+                    self._passo("Depois do caso 1 o irmão passou a ser %s (negro)" % self._nome(w), w)
+                if w.esq.cor == BLACK and w.dir.cor == BLACK:   # caso 2: sobrinhos negros
                     w.cor = RED
                     self.recoloracoes += 1
                     x = x.pai
+                    self._passo("Caso 2 — irmão e sobrinhos negros: irmão vira RUBRO e o problema sobe para o pai", x)
                 else:
-                    if w.dir.cor == BLACK:
+                    if w.dir.cor == BLACK:              # caso 3: sobrinho distante negro
                         w.esq.cor = BLACK
                         w.cor = RED
                         self._rot_dir(w)
                         w = x.pai.dir
-                    w.cor = x.pai.cor
+                        self._passo("Caso 3 — sobrinho distante negro: rotação à DIREITA no irmão prepara o caso 4", w)
+                    w.cor = x.pai.cor                   # caso 4: sobrinho distante rubro
                     x.pai.cor = BLACK
                     w.dir.cor = BLACK
                     self._rot_esq(x.pai)
+                    self._passo("Caso 4 — sobrinho distante rubro: irmão assume a cor do pai, pai e sobrinho ficam "
+                                "NEGROS e rotação à ESQUERDA no pai", w)
                     x = self.raiz
-            else:
+            else:                                       # espelho
                 w = x.pai.esq
                 if w.cor == RED:
+                    self._passo("Caso 1 — irmão %s rubro: vira NEGRO, pai vira RUBRO e rotação à DIREITA no pai" % self._nome(w), w)
                     w.cor = BLACK
                     x.pai.cor = RED
                     self._rot_dir(x.pai)
                     w = x.pai.esq
+                    self._passo("Depois do caso 1 o irmão passou a ser %s (negro)" % self._nome(w), w)
                 if w.dir.cor == BLACK and w.esq.cor == BLACK:
                     w.cor = RED
                     self.recoloracoes += 1
                     x = x.pai
+                    self._passo("Caso 2 — irmão e sobrinhos negros: irmão vira RUBRO e o problema sobe para o pai", x)
                 else:
                     if w.esq.cor == BLACK:
                         w.dir.cor = BLACK
                         w.cor = RED
                         self._rot_esq(w)
                         w = x.pai.esq
+                        self._passo("Caso 3 — sobrinho distante negro: rotação à ESQUERDA no irmão prepara o caso 4", w)
                     w.cor = x.pai.cor
                     x.pai.cor = BLACK
                     w.esq.cor = BLACK
                     self._rot_dir(x.pai)
+                    self._passo("Caso 4 — sobrinho distante rubro: irmão assume a cor do pai, pai e sobrinho ficam "
+                                "NEGROS e rotação à DIREITA no pai", w)
                     x = self.raiz
         x.cor = BLACK
 

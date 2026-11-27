@@ -30,6 +30,9 @@ form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}form label{display:flex
 .r1{background:#b3261e;color:#fff}.r2{background:#e8710a;color:#fff}.r3{background:#e0b400;color:#222}.r4{background:#2e7d4f;color:#fff}.r5{background:#1a73c8;color:#fff}
 #msg{position:fixed;right:16px;bottom:16px;max-width:360px;padding:10px 14px;border-radius:8px;color:#fff;display:none;z-index:9}
 pre{margin:0;font-size:12px;line-height:1.5;overflow-x:auto}
+.anbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+#anTxt{min-height:2.8em;margin:6px 0}
+#anSvg{display:block}
 </style>
 </head>
 <body>
@@ -58,6 +61,8 @@ async function carregar(){
   if(aba==6){
     const novoS=await api("/api/estruturas");
     if(novoS)S=novoS;
+    const novoP=await api("/api/passos");
+    if(novoP)anAtualiza(novoP);
   }
   desenhar();
 }
@@ -123,17 +128,90 @@ function desenhar(){
     const fmtMed=(dadosS.medicos||[]).map(x=>`#${x.id} ${x.nome} (conc.=${x.concluidos} · ${x.situacao})`);
     const fmtCheg=(dadosS.chegadas||[]).map(p=>`${p.chegada} · #${p.id} ${p.nome} (${p.situacao})`);
     const fmtHash=(itens)=>(itens||[]).length?(itens||[]).map(([k,v])=>`#${k}: ${esc(v&&v.nome?v.nome:v)}`).join(" | "):"(vazia)";
-    h=`<div class="card"><h2>Rubro-Negra — chegadas em ordem cronológica</h2><pre>${esc(fmtCheg.join("\n")||"(vazia)")}</pre></div>
+    h=ANIM_HTML+`<div class="card"><h2>Rubro-Negra — chegadas em ordem cronológica</h2><pre>${esc(fmtCheg.join("\n")||"(vazia)")}</pre></div>
     <div class="card"><h2>Heap de pacientes (ordem de prioridade)</h2><pre>${esc(fmtFila.join("\n")||"(vazia)")}</pre></div>
     <div class="card"><h2>Heap de médicos disponíveis (ordem de prioridade)</h2><pre>${esc(fmtMed.join("\n")||"(vazia)")}</pre></div>
     <div class="card"><h2>Tabelas hash</h2><p class="mut">Pacientes: ${esc(fmtHash(dadosS.hash_pacientes))}<br>Médicos: ${esc(fmtHash(dadosS.hash_medicos))}</p>
     <pre>${esc(JSON.stringify({colisoes_pacientes:dadosS.colisoes_pacientes||null,colisoes_medicos:dadosS.colisoes_medicos||null},null,2))}</pre></div>`;
   }
   m.innerHTML=h;
+  if(aba==6)anInit();
 }
 async function cadPac(f){const d=Object.fromEntries(new FormData(f));await acao("/api/pacientes",d);f.reset()}
 async function cadMed(f){const d=Object.fromEntries(new FormData(f));await acao("/api/medicos",d);f.reset()}
 async function verificar(){const j=await api("/api/verificar");$("#ver").textContent=j&&j.ok?"✔ Estruturas consistentes (RN, heaps, hash e estados).":"✘ "+((j&&j.erros)||[]).join("; ")}
+
+/* ====== Animação da Rubro-Negra: reproduz os passos gravados pela árvore no servidor ====== */
+const AN={d:null,sel:"espera",i:0,timer:null,vel:900};
+const ANIM_HTML=`<div class="card"><h2>Rubro-Negra — construção passo a passo</h2>
+<div class="anbar">
+<select id="anSel" onchange="anTroca(this.value)"><option value="espera">Pacientes em espera</option><option value="chegadas">Todas as chegadas</option></select>
+<button type="button" class="a s" onclick="anIr(-1)">◀ Anterior</button>
+<button type="button" class="a" id="anPlay" onclick="anPlay()">▶ Reproduzir</button>
+<button type="button" class="a s" onclick="anIr(1)">Próximo ▶</button>
+<button type="button" class="a s" onclick="anInicio()">⏮ Do início</button>
+<select id="anVel" onchange="anVelocidade(this.value)"><option value="1600">Lento</option><option value="900">Normal</option><option value="400">Rápido</option></select>
+<span class="mut" id="anPos"></span></div>
+<p id="anTxt"></p>
+<div class="wrap"><svg id="anSvg"></svg></div>
+<p class="mut">Vermelho = nó rubro · preto = nó negro · anel dourado = nó em foco no passo. Cada operação (inserir/remover) vira vários passos: entrada como rubro, casos 1/2/3, rotações, recolorações e raiz negra.</p></div>`;
+
+function anPassos(){return (AN.d&&AN.d[AN.sel])||[]}
+function anParar(){clearInterval(AN.timer);AN.timer=null}
+function anAtualiza(novo){
+  const antes=anPassos().length;
+  AN.d=novo;
+  const depois=anPassos().length;
+  if(depois>antes)anParar();
+  if(depois<antes||AN.i>=antes-1)AN.i=Math.max(0,depois-1);   // acompanha o último passo
+}
+function anIniciaTimer(){
+  anParar();
+  AN.timer=setInterval(()=>{
+    if(!$("#anSvg")||AN.i>=anPassos().length-1){anParar();anDesenha();return}
+    AN.i++;anDesenha();
+  },AN.vel);
+}
+function anPlay(){
+  if(AN.timer){anParar();anDesenha();return}
+  if(anPassos().length<2)return;
+  if(AN.i>=anPassos().length-1)AN.i=0;
+  anIniciaTimer();anDesenha();
+}
+function anIr(d){anParar();AN.i+=d;anDesenha()}
+function anInicio(){anParar();AN.i=0;if(anPassos().length>1)anIniciaTimer();anDesenha()}
+function anTroca(v){anParar();AN.sel=v;AN.i=Math.max(0,anPassos().length-1);anDesenha()}
+function anVelocidade(v){AN.vel=+v;if(AN.timer)anIniciaTimer()}
+function anInit(){$("#anSel").value=AN.sel;$("#anVel").value=String(AN.vel);anDesenha()}
+
+function anDesenha(){
+  const svg=$("#anSvg");if(!svg)return;
+  const P=anPassos(),txt=$("#anTxt"),pos=$("#anPos");
+  $("#anPlay").textContent=AN.timer?"⏸ Pausar":"▶ Reproduzir";
+  if(!P.length){txt.textContent="Nenhuma operação registrada ainda. Cadastre pacientes ou use “Carregar demonstração” no Painel.";svg.innerHTML="";svg.setAttribute("height",0);pos.textContent="";return}
+  AN.i=Math.max(0,Math.min(AN.i,P.length-1));
+  const p=P[AN.i];
+  pos.textContent=`Passo ${AN.i+1} de ${P.length} · operação ${p.op} de ${P[P.length-1].op}`;
+  txt.innerHTML=`<b>${esc(p.texto)}</b>`;
+  const out={c:0,nos:[],prof:0};
+  const lay=(n,d)=>{if(!n)return;lay(n.esq,d+1);n.cx=out.c++;n.cy=d;out.nos.push(n);if(d>out.prof)out.prof=d;lay(n.dir,d+1)};
+  lay(p.arvore,0);
+  const DX=56,DY=70,M=34;
+  const W=Math.max(300,M*2+Math.max(out.c-1,0)*DX),H=M*2+out.prof*DY+22;
+  let s="";
+  if(!out.c)s=`<text x="150" y="40" text-anchor="middle" style="fill:var(--mut)">(árvore vazia)</text>`;
+  const arestas=n=>{if(!n)return;for(const f of [n.esq,n.dir]){if(f){s+=`<line x1="${M+n.cx*DX}" y1="${M+n.cy*DY}" x2="${M+f.cx*DX}" y2="${M+f.cy*DY}" style="stroke:var(--mut)" stroke-width="1.5"/>`;arestas(f)}}};
+  arestas(p.arvore);
+  for(const n of out.nos){
+    const x=M+n.cx*DX,y=M+n.cy*DY,r=n.cor=="R";
+    s+=`<circle cx="${x}" cy="${y}" r="18" fill="${r?"#c62828":"#161616"}" stroke="${r?"#8e1b1b":"#9a9a9a"}" stroke-width="1.5"/>`
+      +`<text x="${x}" y="${y+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${esc(n.rotulo)}</text>`;
+    if(out.c<=12)s+=`<text x="${x}" y="${y+32}" text-anchor="middle" font-size="9" style="fill:var(--mut);stroke:var(--card);stroke-width:3px;paint-order:stroke">${esc(n.detalhe)}</text>`;
+    if(n.rotulo===p.destaque)s+=`<circle cx="${x}" cy="${y}" r="23" fill="none" stroke="#e0b400" stroke-width="3"/>`;
+  }
+  svg.setAttribute("viewBox",`0 0 ${W} ${out.c?H:80}`);svg.setAttribute("width",W);svg.setAttribute("height",out.c?H:80);
+  svg.innerHTML=s;
+}
 montaNav();carregar();
 </script>
 </body>

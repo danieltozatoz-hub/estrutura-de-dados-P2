@@ -245,6 +245,19 @@ class TestSIGAE(unittest.TestCase):
         self.assertEqual(self.s.hash_pac.n, 60)
         self.assertGreater(self.s.hash_pac.redimensionamentos, 0)
 
+class TestEstadoNaoQuebraHeap(unittest.TestCase):
+    def test_reclassificar_e_cancelar_depois_de_consultar_estado(self):
+        s = SIGAE()
+        s.cadastrar_medico("A", "1")
+        a = s.cadastrar_paciente("Ana", 5, 1000)
+        b = s.cadastrar_paciente("Bia", 4, 1001)
+        s.estado()                      # a tela chama isso a cada atualização
+        s.reclassificar(a.id, 1)
+        self.assertIs(s.fila.topo(), a)
+        s.estado()
+        s.cancelar(b.id)
+        self.assertEqual(s.fila.tamanho(), 1)
+        self.assertEqual(s.verificar_consistencia(), [])
 
 if __name__ == "__main__":
     unittest.main()

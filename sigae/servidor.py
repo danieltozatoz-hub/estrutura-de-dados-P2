@@ -37,8 +37,11 @@ class Handler(BaseHTTPRequestHandler):
                 "colisoes_pacientes": sistema.hash_pac.verificar_colisoes(),
                 "colisoes_medicos": sistema.hash_med.verificar_colisoes(),
             })
+        if self.path == "/api/passos":
+            return self._enviar(200, sistema.passos_arvores())
         if self.path == "/api/verificar":
-            return self._enviar(200, {"ok": True, "erros": []})
+            erros = sistema.verificar_consistencia()
+            return self._enviar(200, {"ok": len(erros) == 0, "erros": erros})
         self._enviar(404, {"erro": "não encontrado"})
 
     def do_POST(self):

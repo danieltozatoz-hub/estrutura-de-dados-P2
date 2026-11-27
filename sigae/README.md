@@ -11,21 +11,21 @@ Abra `http://localhost:8000` no navegador. Na tela **Painel**, o botão *Carrega
 Os dados ficam em memória durante a sessão do servidor.
 
 ## Testes
-    python test_sigae.py -v     # testes unitários; saída de referência em evidencias_testes.txt
-O botão *Verificar consistência* (Painel) e `GET /api/verificar` consultam o estado de verificação do servidor.
+    python test_sigae.py -v     # 21 testes; saída de referência em evidencias_testes.txt
+O botão *Verificar consistência* (Painel) e `GET /api/verificar` conferem RN, heaps, hash, estados e ausência de registros órfãos.
 
 ## Arquivos
 | Arquivo | Conteúdo |
 |---|---|
-| `estruturas.py` | Árvore Rubro-Negra, FilaDePrioridadesMin e Tabela Hash (implementadas pela equipe) |
-| `sistema.py` | Regras de negócio: cadastro, triagem, chamada, conclusão, cancelamento |
-| `servidor.py` | Servidor HTTP (`http.server`) + API JSON |
+| `estruturas.py` | Árvore Rubro-Negra (com registro de passos), `FilaDePrioridadesMin` e Tabela Hash (implementadas pela equipe) |
+| `sistema.py` | Regras de negócio: cadastro, triagem, chamada, conclusão, cancelamento, consistência |
+| `servidor.py` | Servidor HTTP (`http.server`) + API JSON (`/api/estado`, `/api/estruturas`, `/api/passos`, `/api/verificar`) |
 | `static/index.html` | Interface: Painel, Pacientes, Triagem/Fila, Médicos, Atendimentos, Histórico, Estruturas |
 | `test_sigae.py` | Testes dos cenários da seção 7 |
 | `RELATORIO.md` | Relatório técnico curto |
 
 ## Onde cada estrutura é usada
-- **Rubro-Negra** (chave `(chegada, ID)`): `espera` guarda os pacientes Aguardando; `chegadas` guarda todos (lista cronológica do Histórico).
+- **Rubro-Negra** (chave `(chegada, ID)`): `espera` guarda os pacientes Aguardando; `chegadas` guarda todos (lista cronológica do Histórico). Na aba **Estruturas**, exibe a construção e as rotações/recolorações passo a passo.
 - **Heap de pacientes** (min, chave `(prioridade, chegada, ID)`): decide quem é chamado.
 - **Heap de médicos** (min, chave `(concluídos, última chamada, ID)`): contém só médicos Disponíveis; decide quem atende.
 - **Tabela hash** (encadeamento, redimensionamento): índice de pacientes por ID e de médicos por ID.

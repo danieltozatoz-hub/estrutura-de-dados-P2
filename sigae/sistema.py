@@ -53,13 +53,21 @@ class SIGAE:
     def __init__(self):
         self.fila = FilaDePrioridadesMin(lambda p: p.chave_heap())          # Heap 1: pacientes aguardando
         self.heap_medicos = FilaDePrioridadesMin(lambda m: m.chave_heap())  # Heap 2: médicos DISPONÍVEIS
-        self.espera = ArvoreRubroNegra()                                    # RN: pacientes aguardando por (chegada, id)
-        self.chegadas = ArvoreRubroNegra()                                  # RN: todos os pacientes (histórico cronológico)
+        self.espera = ArvoreRubroNegra(self._rotulo_no)                     # RN: pacientes aguardando por (chegada, id)
+        self.chegadas = ArvoreRubroNegra(self._rotulo_no)                   # RN: todos os pacientes (histórico cronológico)
         self.hash_pac = TabelaHash()                                        # índice de pacientes por ID
         self.hash_med = TabelaHash()                                        # índice de médicos por ID
         self.prox_pac = 1
         self.prox_med = 1
         self.seq_chamada = 0
+
+    @staticmethod
+    def _rotulo_no(no):
+        p = no.valor
+        return ["#%d" % p.id, "R%d · %s" % (p.prioridade, hora(p.chegada).split(" ")[1])]
+
+    def passos_arvores(self):
+        return {"espera": self.espera.passos, "chegadas": self.chegadas.passos}
 
     # ------------------------------------------------ cadastros
     def cadastrar_paciente(self, nome, prioridade, chegada=None):
