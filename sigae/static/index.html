@@ -47,14 +47,22 @@ const tagR=p=>`<span class="tag r${p.prioridade}">${p.prioridade} · ${esc(p.ris
 function aviso(t,ok){const m=$("#msg");m.textContent=t;m.style.background=ok?"var(--ok)":"var(--er)";m.style.display="block";clearTimeout(aviso.t);aviso.t=setTimeout(()=>m.style.display="none",4000)}
 async function api(url,corpo){
   const r=await fetch(url,corpo===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corpo)});
-  const j=await r.json();
-  if(corpo!==undefined)aviso(j.erro||j.mensagem,r.ok);
-  return j;
+  const j=await r.json().catch(()=>({erro:"Resposta inválida do servidor."}));
+  if(corpo!==undefined||!r.ok)aviso(j.erro||j.mensagem||"Erro na requisição.",r.ok);
+  return r.ok?j:null;
 }
 async function acao(url,corpo){await api(url,corpo||{});await carregar()}
-async function carregar(){E=await api("/api/estado");if(aba==6)S=await api("/api/estruturas");desenhar()}
+async function carregar(){
+  const novoE=await api("/api/estado");
+  if(novoE)E=novoE;
+  if(aba==6){
+    const novoS=await api("/api/estruturas");
+    if(novoS)S=novoS;
+  }
+  desenhar();
+}
 
-function montaNav(){$("#nav").innerHTML=ABAS.map((a,i)=>`<button class="${i==aba?"on":""}" onclick="aba=${i};carregar();montaNav()">${a}</button>`).join("")}
+function montaNav(){$("#nav").innerHTML=ABAS.map((a,i)=>`<button type="button" class="${i==aba?"on":""}" onclick="aba=${i};montaNav();carregar()">${a}</button>`).join("")}
 
 function tabelaPac(lista,acoes){
   if(!lista.length)return '<p class="mut">Nenhum registro.</p>';
@@ -109,22 +117,23 @@ function desenhar(){
     <div class="card"><h2>Pacientes concluídos e cancelados</h2>${tabelaPac(E.pacientes.filter(p=>p.situacao=="Concluído"||p.situacao=="Cancelado"))}</div>
     <div class="card"><h2>Chegadas em ordem cronológica (Rubro-Negra, percurso em ordem)</h2>${tabelaPac(E.chegadas)}</div>`;
   }
-  if(aba==6&&S){
-    const fmtFila=(S.fila||[]).map(p=>`#${p.id} ${p.nome} (R${p.prioridade} · ${p.chegada})`);
-    const fmtMed=(S.medicos||[]).map(x=>`#${x.id} ${x.nome} (conc.=${x.concluidos} · ${x.situacao})`);
-    const fmtCheg=(S.chegadas||[]).map(p=>`${p.chegada} · #${p.id} ${p.nome} (${p.situacao})`);
+  if(aba==6){
+    const dadosS=S||{};
+    const fmtFila=(dadosS.fila||[]).map(p=>`#${p.id} ${p.nome} (R${p.prioridade} · ${p.chegada})`);
+    const fmtMed=(dadosS.medicos||[]).map(x=>`#${x.id} ${x.nome} (conc.=${x.concluidos} · ${x.situacao})`);
+    const fmtCheg=(dadosS.chegadas||[]).map(p=>`${p.chegada} · #${p.id} ${p.nome} (${p.situacao})`);
     const fmtHash=(itens)=>(itens||[]).length?(itens||[]).map(([k,v])=>`#${k}: ${esc(v&&v.nome?v.nome:v)}`).join(" | "):"(vazia)";
     h=`<div class="card"><h2>Rubro-Negra — chegadas em ordem cronológica</h2><pre>${esc(fmtCheg.join("\n")||"(vazia)")}</pre></div>
     <div class="card"><h2>Heap de pacientes (ordem de prioridade)</h2><pre>${esc(fmtFila.join("\n")||"(vazia)")}</pre></div>
     <div class="card"><h2>Heap de médicos disponíveis (ordem de prioridade)</h2><pre>${esc(fmtMed.join("\n")||"(vazia)")}</pre></div>
-    <div class="card"><h2>Tabelas hash</h2><p class="mut">Pacientes: ${esc(fmtHash(S.hash_pacientes))}<br>Médicos: ${esc(fmtHash(S.hash_medicos))}</p>
-    <pre>${esc(JSON.stringify({colisoes_pacientes:S.colisoes_pacientes,colisoes_medicos:S.colisoes_medicos},null,2))}</pre></div>`;
+    <div class="card"><h2>Tabelas hash</h2><p class="mut">Pacientes: ${esc(fmtHash(dadosS.hash_pacientes))}<br>Médicos: ${esc(fmtHash(dadosS.hash_medicos))}</p>
+    <pre>${esc(JSON.stringify({colisoes_pacientes:dadosS.colisoes_pacientes||null,colisoes_medicos:dadosS.colisoes_medicos||null},null,2))}</pre></div>`;
   }
   m.innerHTML=h;
 }
 async function cadPac(f){const d=Object.fromEntries(new FormData(f));await acao("/api/pacientes",d);f.reset()}
 async function cadMed(f){const d=Object.fromEntries(new FormData(f));await acao("/api/medicos",d);f.reset()}
-async function verificar(){const j=await api("/api/verificar");$("#ver").textContent=j.ok?"✔ Estruturas consistentes (RN, heaps, hash e estados).":"✘ "+(j.erros||[]).join("; ")}
+async function verificar(){const j=await api("/api/verificar");$("#ver").textContent=j&&j.ok?"✔ Estruturas consistentes (RN, heaps, hash e estados).":"✘ "+((j&&j.erros)||[]).join("; ")}
 montaNav();carregar();
 </script>
 </body>

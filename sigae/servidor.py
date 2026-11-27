@@ -32,8 +32,8 @@ class Handler(BaseHTTPRequestHandler):
                 "fila": [sistema.d_pac(p) for p in sistema.fila.listar_ordem_prioridade()],
                 "medicos": [sistema.d_med(m) for m in sistema.heap_medicos.listar_ordem_prioridade()],
                 "chegadas": [sistema.d_pac(p) for _, p in sistema.chegadas.em_ordem()],
-                "hash_pacientes": sistema.hash_pac.itens(),
-                "hash_medicos": sistema.hash_med.itens(),
+                "hash_pacientes": [[k, sistema.d_pac(v)] for k, v in sistema.hash_pac.itens()],
+                "hash_medicos": [[k, sistema.d_med(v)] for k, v in sistema.hash_med.itens()],
                 "colisoes_pacientes": sistema.hash_pac.verificar_colisoes(),
                 "colisoes_medicos": sistema.hash_med.verificar_colisoes(),
             })
